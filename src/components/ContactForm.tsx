@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useActionState } from "react";
 import { useSearchParams } from "next/navigation";
 import { submitContactForm, type ActionResult } from "@/app/contact/actions";
+import { CONTACT_LIMITS } from "@/app/contact/limits";
 
 const initialState: ActionResult | null = null;
 
@@ -85,6 +86,7 @@ function ContactFormContent() {
               name="firstName"
               required
               autoComplete="given-name"
+              maxLength={CONTACT_LIMITS.firstName}
               className="w-full px-4 py-3 bg-warm-gray border-0 rounded-xl focus:ring-2 focus:ring-primary/20 outline-none transition-all text-[15px]"
               placeholder="Your first name"
             />
@@ -101,6 +103,7 @@ function ContactFormContent() {
               id="lastName"
               name="lastName"
               autoComplete="family-name"
+              maxLength={CONTACT_LIMITS.lastName}
               className="w-full px-4 py-3 bg-warm-gray border-0 rounded-xl focus:ring-2 focus:ring-primary/20 outline-none transition-all text-[15px]"
               placeholder="Your last name"
             />
@@ -120,6 +123,7 @@ function ContactFormContent() {
             name="email"
             required
             autoComplete="email"
+            maxLength={CONTACT_LIMITS.email}
             className="w-full px-4 py-3 bg-warm-gray border-0 rounded-xl focus:ring-2 focus:ring-primary/20 outline-none transition-all text-[15px]"
             placeholder="you@example.com"
           />
@@ -137,6 +141,7 @@ function ContactFormContent() {
             id="phone"
             name="phone"
             autoComplete="tel"
+            maxLength={CONTACT_LIMITS.phone}
             className="w-full px-4 py-3 bg-warm-gray border-0 rounded-xl focus:ring-2 focus:ring-primary/20 outline-none transition-all text-[15px]"
             placeholder="+27..."
           />
@@ -175,6 +180,7 @@ function ContactFormContent() {
             id="message"
             name="message"
             rows={5}
+            maxLength={CONTACT_LIMITS.message}
             required
             autoComplete="off"
             className="w-full px-4 py-3 bg-warm-gray border-0 rounded-xl focus:ring-2 focus:ring-primary/20 outline-none transition-all text-[15px] resize-none"

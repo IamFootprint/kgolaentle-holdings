@@ -5,14 +5,17 @@ Contact form at /contact uses a Next.js Server Action (`'use server'`) that call
 
 ## Files
 - `src/app/contact/actions.ts` — Server Action: validates fields, sanitizes inputs, calls Resend
+- `src/app/contact/validation.ts`: server-side checks for every field (type, length, shape, allowed service)
+- `src/app/contact/rate-limit.ts`: best-effort in-memory limit per client IP (`CF-Connecting-IP`), 5 submissions per 10 minutes
+- `src/app/contact/limits.ts`: field length limits and service labels shared by the action and the form
 - `src/components/ContactForm.tsx` — Client component: `useActionState`, pending/success/error states
 
 ## Flow
 1. User fills form → clicks Submit
 2. React 19 `useActionState` sets `isPending = true` (button shows "Sending…")
 3. Server Action called with `FormData`
-4. Validation: email is required and must match basic format; other fields optional
-5. If `RESEND_API_KEY` absent: console.log + return `{ success: true }` (dev mode)
+4. Rate limit per client IP, then validation: a name, a valid email and a message are required; every field has a length limit (names 100, email 254, phone 30, message 5000 characters); phone allows digits, spaces and `+().-` only; service must be one of the listed keys
+5. If `RESEND_API_KEY` absent: the submission is dropped, a warning saying only that is logged (no personal data), and `{ success: true }` is returned
 6. Otherwise: `resend.emails.send()` to info@kgolaentle.com with reply-to set to submitter email
 7. On success: form replaced with thank-you message
 8. On error: inline error banner shown, form remains

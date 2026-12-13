@@ -1,6 +1,10 @@
 "use server";
 
+import { headers } from "next/headers";
 import { Resend } from "resend";
+import { SERVICE_LABELS } from "./limits";
+import { CONTACT_RATE_LIMIT, createRateLimiter } from "./rate-limit";
+import { validateContactForm } from "./validation";
 
 export type ActionResult =
   | { success: true }
@@ -15,60 +19,48 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#x27;");
 }
 
-const serviceLabels: Record<string, string> = {
-  rentals: "Kgolaentle Rentals",
-  courier: "Courier Services",
-  technology: "Technology Solutions",
-  beauty: "Opulent Beauty",
-  other: "General Inquiry",
-};
+const allowSubmission = createRateLimiter(CONTACT_RATE_LIMIT);
+
+/**
+ * The client IP from Cloudflare's `CF-Connecting-IP` header. Cloudflare sets it on every request
+ * that reaches the Worker. Without it (local development) all callers share one bucket.
+ */
+async function clientIp(): Promise<string> {
+  const requestHeaders = await headers();
+  return requestHeaders.get("cf-connecting-ip")?.trim() || "unknown";
+}
 
 export async function submitContactForm(
   _prev: ActionResult | null,
   formData: FormData
 ): Promise<ActionResult> {
-  const firstName = (formData.get("firstName") as string | null) ?? "";
-  const lastName = (formData.get("lastName") as string | null) ?? "";
-  const email = (formData.get("email") as string | null) ?? "";
-  const phone = (formData.get("phone") as string | null) ?? "";
-  const service = (formData.get("service") as string | null) ?? "";
-  const message = (formData.get("message") as string | null) ?? "";
-
-  // Honeypot — bots fill this, humans don't
-  const honeypot = (formData.get("website") as string | null) ?? "";
-  if (honeypot.trim()) {
+  // Honeypot: bots fill this, humans don't
+  const honeypot = formData.get("website");
+  if (honeypot !== null && (typeof honeypot !== "string" || honeypot.trim())) {
     return { success: true };
   }
 
-  if (!firstName.trim() && !lastName.trim()) {
-    return { success: false, error: "Please enter your name." };
+  if (!allowSubmission(await clientIp())) {
+    return {
+      success: false,
+      error:
+        "Too many messages from your connection. Please wait a few minutes and try again, or email info@kgolaentle.com.",
+    };
   }
 
-  if (!email.trim()) {
-    return { success: false, error: "Email address is required." };
+  const result = validateContactForm(formData);
+  if (!result.ok) {
+    return { success: false, error: result.error };
   }
 
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(email)) {
-    return { success: false, error: "Please enter a valid email address." };
-  }
-
-  if (!message.trim()) {
-    return { success: false, error: "Please include a message." };
-  }
-
+  const { firstName, lastName, email, phone, service, message } = result.value;
   const name = [firstName, lastName].filter(Boolean).join(" ");
-  const serviceLabel = serviceLabels[service] ?? "Not specified";
+  const serviceLabel = SERVICE_LABELS[service] ?? "Not specified";
 
-  // Dev fallback — no API key
+  // No API key (local development or a misconfigured deployment): drop the submission.
+  // Log only that it was dropped, never the submitter's details.
   if (!process.env.RESEND_API_KEY) {
-    console.log("[ContactForm] No RESEND_API_KEY — logging submission:", {
-      name,
-      email,
-      phone,
-      service: serviceLabel,
-      message,
-    });
+    console.warn("[ContactForm] RESEND_API_KEY is not set; a submission was dropped.");
     return { success: true };
   }
 
